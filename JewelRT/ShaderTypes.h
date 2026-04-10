@@ -44,5 +44,6 @@ typedef struct {
     uint32_t frameIndex;
     uint32_t modelCount;               // number of model instances; floor = modelCount
     uint32_t floorReflection;          // 0 = off, 1 = on
-    uint32_t padding[3];
+    uint32_t floorEnabled;             // 0 = hidden, 1 = visible (default)
+    uint32_t padding[2];
 } Uniforms;

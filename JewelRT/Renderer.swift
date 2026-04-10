@@ -80,6 +80,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
     var viewportSize       = CGSize.zero
     var exposure:          Float  = 0.0
     var floorReflection:   Bool   = false
+    var floorEnabled:      Bool   = true
 
     // MARK: Scene scale — shared across all models so ring + stone align correctly
     private var sceneScale: Float = 1.0
@@ -667,6 +668,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
 
         u.envParams        = SIMD4(0.8, exposure, 0, 0)
         u.floorReflection  = floorReflection ? 1 : 0
+        u.floorEnabled     = floorEnabled     ? 1 : 0
 
         uniformBuf.contents().storeBytes(of: u, as: Uniforms.self)
     }

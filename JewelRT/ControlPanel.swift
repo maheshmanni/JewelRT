@@ -6,11 +6,13 @@ struct ControlPanel: View {
     let modelCount: Int
     let selectedModelIndex: Int
     let floorReflection: Bool
+    let floorEnabled: Bool
     let onLoad: () -> Void
     let onAppend: () -> Void
     let onSetMaterial: (MaterialType) -> Void
     let onSelectModel: (Int) -> Void
     let onToggleFloorReflection: () -> Void
+    let onToggleFloor: () -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
@@ -107,6 +109,14 @@ struct ControlPanel: View {
                         .padding(.horizontal, 8)
                     }
                 }
+
+                // ── Floor visibility toggle ───────────────────────────────────
+                iconButton(
+                    icon: floorEnabled ? "square.fill" : "square",
+                    label: "Floor",
+                    action: onToggleFloor,
+                    active: floorEnabled
+                )
 
                 // ── Floor reflection toggle ───────────────────────────────────
                 iconButton(

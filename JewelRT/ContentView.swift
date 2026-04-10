@@ -10,6 +10,7 @@ final class RendererState: ObservableObject, @unchecked Sendable {
     @Published var selectedModelIndex: Int = 0
     @Published var selectedMaterial: MaterialType = .gold
     @Published var floorReflection:  Bool         = false
+    @Published var floorEnabled:     Bool         = true
 }
 
 private enum PickerMode { case load, append }
@@ -103,6 +104,7 @@ struct ContentView: View {
                             modelCount:         state.modelCount,
                             selectedModelIndex: state.selectedModelIndex,
                             floorReflection:    state.floorReflection,
+                            floorEnabled:       state.floorEnabled,
                             onLoad: {
                                 pickerMode = .load
                                 showFilePicker = true
@@ -125,6 +127,11 @@ struct ContentView: View {
                             onToggleFloorReflection: {
                                 state.floorReflection.toggle()
                                 state.renderer?.floorReflection = state.floorReflection
+                                state.renderer?.frameIndex = 0
+                            },
+                            onToggleFloor: {
+                                state.floorEnabled.toggle()
+                                state.renderer?.floorEnabled = state.floorEnabled
                                 state.renderer?.frameIndex = 0
                             }
                         )

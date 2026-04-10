@@ -659,6 +659,51 @@ kernel void rayTracingKernel(
 
         float3 hitPt    = primary.origin + primary.direction * hit.distance;
         float3 N        = float3(0, 0, 1);
+
+        // Floor disabled or ray arrived from below — pass through and find the ring.
+        if (u.floorEnabled == 0 || dot(rayDir, N) > 0.0) {
+            ray passRay;
+            passRay.origin       = hitPt + rayDir * 1e-3;
+            passRay.direction    = rayDir;
+            passRay.min_distance = 1e-4;
+            passRay.max_distance = INFINITY;
+            auto passHit = makeIntersector().intersect(passRay, accel, 0xFF);
+            if (passHit.type != intersection_type::none && passHit.instance_id < u.modelCount) {
+                device ModelInstanceData &pmi = instances[passHit.instance_id];
+                float3 pPt = passRay.origin + passRay.direction * passHit.distance;
+                float3 pN  = interpolateNormal(passHit.primitive_id,
+                                               passHit.triangle_barycentric_coord,
+                                               modelNormals, modelIndices,
+                                               pmi.indexOffset, pmi.normalMatrix);
+                if (dot(pN, -rayDir) < 0.0) pN = -pN;
+
+                // Mirror the shading frame into the upper hemisphere when
+                // the ray came from below (rayDir.z > 0). All studio lights
+                // have z > 0, so bottom-facing normals would receive no
+                // direct light and sample the dark env-map bottom. Mirroring
+                // N.z and V.z preserves every dot-product ratio while keeping
+                // the frame in the lit upper hemisphere.
+                float3 shadingN = pN;
+                float3 shadingV = -rayDir;
+                if (rayDir.z > 0.0) {
+                    shadingN.z = abs(shadingN.z);
+                    shadingV.z = abs(shadingV.z);
+                }
+
+                if (pmi.isStone) {
+                    color   = shadeGemstone(pPt, shadingN, shadingV, u, pmi,
+                                            passHit.instance_id,
+                                            modelNormals, modelIndices, instances,
+                                            accel, seed, envTex);
+                    gemFlag = 1.0;
+                } else {
+                    color = shadeJewel(pPt, shadingN, shadingV, u, pmi, accel, seed, envTex);
+                }
+            } else {
+                color = skyBlue(rayDir);
+            }
+        } else {
+
         float3 V        = -rayDir;
         float  iblScale = u.envParams.x;
 
@@ -727,6 +772,7 @@ kernel void rayTracingKernel(
         // Apply AO to entire output — floor albedo is near-black so diffuse alone
         // is invisible; AO must dim the reflection too to be noticeable.
         color = (diffuse + reflColor * F) * ao;
+        } // end floor-enabled else
     }
 
     // ── Temporal accumulation ─────────────────────────────────────────────────
