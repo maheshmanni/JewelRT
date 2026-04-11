@@ -55,9 +55,7 @@ fragment float4 displayFragment(
     texture2d<float> bloomTex   [[texture(1)]])
 {
     constexpr sampler s(filter::linear, address::clamp_to_edge);
-    float3 hdr   = tex.sample(s, in.uv).rgb;
-
-    // Gem bloom (alpha ≈ 1.0)
+    float3 hdr  = tex.sample(s, in.uv).rgb;
     float3 bloom = bloomTex.sample(s, in.uv).rgb;
 
     float3 c = (hdr + bloom * 0.6) * pow(2.0, exposure);

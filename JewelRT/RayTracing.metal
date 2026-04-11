@@ -369,6 +369,50 @@ static float3 shadeJewel(
         float3 ccIBL  = clearcoat * Fcc * envRadiance(ccRefl, envTex) * iblScale * (1.0 - ccRough * 0.65);
         color += ccIBL * ao;
     }
+
+    // ── Micro-flake glitter ───────────────────────────────────────────────────
+    // Two layers mimic real polished metal:
+    //   Fine  — dense (35 % coverage), moderate tilt, medium sharpness.
+    //           These are the many small glints across the whole surface.
+    //   Coarse — sparse (5 % coverage), wide tilt, mirror-sharp.
+    //           Rare but very intense hot-spots, like a ring catching sunlight.
+    // hitPt seeds the hash so sparkles are surface-fixed and accumulate cleanly.
+    {
+        float3 up_ = abs(N.z) < 0.999 ? float3(0, 0, 1) : float3(1, 0, 0);
+        float3 T_  = normalize(cross(up_, N));
+        float3 B_  = cross(N, T_);
+
+        // — Fine layer —
+        float3 fp1 = hitPt * 520.0;
+        float3 h1  = fract(sin(float3(
+            dot(fp1, float3(127.1, 311.7,  74.7)),
+            dot(fp1, float3(269.5, 183.3, 246.1)),
+            dot(fp1, float3( 13.5, 271.9, 124.6)))) * 43758.5453);
+        if (h1.z < 0.65) {                          // 65 % coverage
+            float2 tilt1 = (h1.xy * 2.0 - 1.0) * 0.40;
+            float3 mN1   = normalize(N + T_ * tilt1.x + B_ * tilt1.y);
+            for (int li = 0; li < 3; li++) {
+                float ndh = max(dot(mN1, normalize(V + lightDirs[li])), 0.0);
+                color += lightColors[li] * pow(ndh, 500.0) * 5.0;
+            }
+        }
+
+        // — Coarse layer (intense flashes) —
+        float3 fp2 = hitPt * 180.0;
+        float3 h2  = fract(sin(float3(
+            dot(fp2, float3(269.5, 183.3, 246.1)),
+            dot(fp2, float3( 13.5, 271.9, 124.6)),
+            dot(fp2, float3(127.1, 311.7,  74.7)))) * 43758.5453);
+        if (h2.z > 0.95) {                          // 5 % coverage
+            float2 tilt2 = (h2.xy * 2.0 - 1.0) * 0.55;
+            float3 mN2   = normalize(N + T_ * tilt2.x + B_ * tilt2.y);
+            for (int li = 0; li < 3; li++) {
+                float ndh = max(dot(mN2, normalize(V + lightDirs[li])), 0.0);
+                color += lightColors[li] * pow(ndh, 1500.0) * 18.0;
+            }
+        }
+    }
+
     return color;
 }
 

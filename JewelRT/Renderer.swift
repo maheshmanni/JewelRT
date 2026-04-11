@@ -78,7 +78,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
 
     var frameIndex:        UInt32 = 0
     var viewportSize       = CGSize.zero
-    var exposure:          Float  = 0.0
+    var exposure:          Float  = 0.6
     var floorReflection:   Bool   = false
     var floorEnabled:      Bool   = true
 
