@@ -576,7 +576,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
 
     func orbit(deltaX: Float, deltaY: Float) {
         orbitY += deltaX * 0.005
-        orbitX -= deltaY * 0.005
+        orbitX += deltaY * 0.005
         orbitX  = max(-Float.pi / 2.2, min(Float.pi / 2.2, orbitX))
         frameIndex = 0
     }
