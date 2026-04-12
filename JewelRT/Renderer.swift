@@ -731,30 +731,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
             frameIndex += 1
         }
 
-        // ── Bloom threshold pass ─────────────────────────────────────────────
-        // Extracts HDR pixels above luminance 1.8 (bright specular + gem facets).
-        if let bloomThr = bloomThresholdTexture {
-            let btRpd = MTLRenderPassDescriptor()
-            btRpd.colorAttachments[0].texture    = bloomThr
-            btRpd.colorAttachments[0].loadAction  = .dontCare
-            btRpd.colorAttachments[0].storeAction = .store
-
-            let btEnc = cb.makeRenderCommandEncoder(descriptor: btRpd)!
-            btEnc.setRenderPipelineState(bloomThresholdPipeline)
-            btEnc.setFragmentTexture(outTex, index: 0)
-            var threshold: Float = 1.8
-            btEnc.setFragmentBytes(&threshold, length: MemoryLayout<Float>.stride, index: 0)
-            btEnc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            btEnc.endEncoding()
-        }
-
-        // ── Bloom blur pass (MPS Gaussian, sigma 8) ──────────────────────────
-        if let bloomThr = bloomThresholdTexture, let bloomBlur = bloomBlurTexture {
-            let blur = MPSImageGaussianBlur(device: device, sigma: 8.0)
-            blur.encode(commandBuffer: cb,
-                        sourceTexture: bloomThr,
-                        destinationTexture: bloomBlur)
-        }
+        // Bloom passes removed — gems render sharp with no blur post-process.
 
         // ── Glitter star-filter pass ─────────────────────────────────────────
         // Builds a 4-point diffraction star around bright metal highlights.

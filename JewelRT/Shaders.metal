@@ -111,7 +111,7 @@ fragment float4 displayFragment(
     float3 bloom   = bloomTex.sample(s, in.uv).rgb;
     float3 glitter = glitterTex.sample(s, in.uv).rgb;
 
-    float3 c = (hdr + bloom * 0.6 + glitter * glitterStrength) * pow(2.0, exposure);
+    float3 c = (hdr + glitter * glitterStrength) * pow(2.0, exposure);
     c = aces(c);
     c = pow(c, float3(1.0 / 2.2));
     return float4(c, 1.0);

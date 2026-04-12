@@ -108,10 +108,12 @@ static float3 envRadiance(float3 dir, texture2d<float, access::sample> envTex) {
 static float3 gemEnv(float3 dir, texture2d<float, access::sample> envTex) {
     float3 col = envRadiance(normalize(dir), envTex);
 
-    // Real HDRIs already have their own contrast — no squaring needed.
-    // Just a mild saturation lift so gem facets pick up the colour of each hotspot.
+    // Contrast + saturation boost so per-facet fire reads as vivid colour.
+    // Square for contrast first (kills washed-out ambient, keeps bright hotspots),
+    // then lift saturation so each channel diverges strongly.
+    col = col * col;
     float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
-    col = mix(float3(lum), col, 1.25);
+    col = mix(float3(lum), col, 2.2);
 
     return max(col, float3(0));
 }
@@ -173,13 +175,17 @@ static float3 computeGlitter(
 
             if (flash < 1e-5) continue;
 
-            // Spectral tint — slight R/G/B split for dispersion fire
+            // Spectral tint — disperse R/G/B along the microfacet tangent frame
+            // so each flash reads as a vivid prismatic colour rather than white.
             float3 mirrorDir = reflect(-V, microN);
+            // Dispersion axis: perpendicular to both the mirror direction and the
+            // surface normal — this is the natural "prism" axis for a facet.
+            float3 dispAxis = normalize(cross(mirrorDir, microN) + float3(1e-4));
             float3 tint;
-            tint.r = envRadiance(mirrorDir + float3( 0.012, 0, 0), envTex).r;
-            tint.g = envRadiance(mirrorDir,                         envTex).g;
-            tint.b = envRadiance(mirrorDir - float3( 0.012, 0, 0), envTex).b;
-            tint   = max(tint, float3(0.8));  // ensure visible even against dark env
+            tint.r = gemEnv(normalize(mirrorDir + dispAxis * 0.08), envTex).r;
+            tint.g = gemEnv(mirrorDir,                               envTex).g;
+            tint.b = gemEnv(normalize(mirrorDir - dispAxis * 0.08), envTex).b;
+            // No minimum clamp — channels must diverge freely for vivid fire.
 
             color += lightColors[li] * tint * flash * brightness;
         }
@@ -484,7 +490,8 @@ static float3 shadeGemstone(
         // Thin surface-layer tint — 8% path equivalent gives faint body color
         float3 surfaceSigma = max(float3(0), -log(clamp(gemColor, 0.02, 1.0)));
         float3 surfaceTint  = exp(-surfaceSigma * 0.008 * 22.0);
-        reflColor += Fmirror * gemEnv(mirrorDir, envTex) * surfaceTint * iblScale * mirrorW * 2.2;
+        float mirrorScale = (ior > 2.0) ? 3.2 : 2.2;
+        reflColor += Fmirror * gemEnv(mirrorDir, envTex) * surfaceTint * iblScale * mirrorW * mirrorScale;
     }
 
     // b) Glossy IBL omitted — weight = rough² ≈ 0.0004 for gems (negligible),
@@ -527,14 +534,15 @@ static float3 shadeGemstone(
     // (we use 5 — sufficient for the dominant light paths in a cut gem).
     // ─────────────────────────────────────────────────────────────────────────────
 
-    // Cauchy dispersion: n(λ) = ior + B/λ²
-    // Kept small so blue channel doesn't TIR significantly more than red,
-    // which would cause a blue cast via preferential blue retention.
-    // Diamond B = 0.012 (visible fire without blue bias), emerald B = 0.004
-    float  cauchyB  = (ior > 2.0) ? 0.012 : 0.004;
-    float3 iorRGB   = float3(ior - cauchyB,       // red   (longer λ, lower n)
-                             ior,                  // green (reference)
-                             ior + cauchyB);       // blue  (shorter λ, higher n)
+    // Cauchy dispersion: n(λ) = ior + B/λ²  — 5 spectral bands (R, Y, G, C, B)
+    // Diamond B = 0.038 (artistic exaggeration for vivid fire), emerald B = 0.008
+    float  cauchyB  = (ior > 2.0) ? 0.038 : 0.008;
+    // 5-wavelength spectral band: red, orange-yellow, green, cyan, blue
+    float iorR = ior - cauchyB;          // red   (~700 nm)
+    float iorY = ior - cauchyB * 0.5;   // yellow (~580 nm)
+    float iorG = ior;                    // green  (~530 nm, reference)
+    float iorC = ior + cauchyB * 0.5;   // cyan   (~490 nm)
+    float iorB = ior + cauchyB;          // blue   (~450 nm)
 
     // Absorption coefficient from Beer-Lambert: sigma = -ln(gemColor)
     float3 sigma = max(float3(0), -log(clamp(gemColor, 0.02, 1.0)));
@@ -589,22 +597,34 @@ static float3 shadeGemstone(
             float cosI  = abs(dot(curDir, -faceN));
             float Fface = fresnelSchlick(cosI, F0).x;
 
-            // ── Try spectral exit (Cauchy IOR per channel) ────────────────────
-            float3 exitR = refract(curDir, -faceN, iorRGB.r);
-            float3 exitG = refract(curDir, -faceN, iorRGB.g);
-            float3 exitB = refract(curDir, -faceN, iorRGB.b);
+            // ── Try spectral exit — 5 wavelength bands ───────────────────────
+            float3 exitR_ = refract(curDir, -faceN, iorR);
+            float3 exitY_ = refract(curDir, -faceN, iorY);
+            float3 exitG_ = refract(curDir, -faceN, iorG);
+            float3 exitC_ = refract(curDir, -faceN, iorC);
+            float3 exitB_ = refract(curDir, -faceN, iorB);
 
-            bool canR = dot(exitR, exitR) > 0.25;
-            bool canG = dot(exitG, exitG) > 0.25;
-            bool canB = dot(exitB, exitB) > 0.25;
+            bool canR = dot(exitR_, exitR_) > 0.25;
+            bool canY = dot(exitY_, exitY_) > 0.25;
+            bool canG = dot(exitG_, exitG_) > 0.25;
+            bool canC = dot(exitC_, exitC_) > 0.25;
+            bool canB = dot(exitB_, exitB_) > 0.25;
 
             float3 tirDir   = normalize(reflect(curDir, -faceN));
-            float3 tirColor = gemEnv(tirDir, envTex);  // fallback for TIR channels
+            float3 tirColor = gemEnv(tirDir, envTex);
 
+            // Sample env for each band, fall back to TIR colour if total internal reflection
+            float eR = canR ? gemEnv(normalize(exitR_), envTex).r : tirColor.r;
+            float eY = canY ? dot(gemEnv(normalize(exitY_), envTex), float3(0.7, 0.6, 0.0)) : dot(tirColor, float3(0.7, 0.6, 0.0));
+            float eG = canG ? gemEnv(normalize(exitG_), envTex).g : tirColor.g;
+            float eC = canC ? dot(gemEnv(normalize(exitC_), envTex), float3(0.0, 0.6, 0.7)) : dot(tirColor, float3(0.0, 0.6, 0.7));
+            float eB = canB ? gemEnv(normalize(exitB_), envTex).b : tirColor.b;
+
+            // Composite 5 bands → RGB (CIE-like weights, energy-conserving)
             float3 exitColor;
-            exitColor.r = canR ? gemEnv(normalize(exitR), envTex).r : tirColor.r;
-            exitColor.g = canG ? gemEnv(normalize(exitG), envTex).g : tirColor.g;
-            exitColor.b = canB ? gemEnv(normalize(exitB), envTex).b : tirColor.b;
+            exitColor.r = (eR + eY * 0.5) / 1.5;
+            exitColor.g = (eY * 0.3 + eG + eC * 0.3) / 1.6;
+            exitColor.b = (eC * 0.5 + eB) / 1.5;
 
             // Transmitted fraction this bounce
             transColor += throughput * absorption * (1.0 - Fface) * exitColor;
@@ -615,7 +635,12 @@ static float3 shadeGemstone(
             curOrigin   = faceHitPt - faceN * 5e-4;
         }
 
-        transColor *= iblScale;
+        // Diamond needs a brightness lift: gemEnv squares env values for fire contrast,
+        // which darkens transmission by ~2x. Compensate here so diamonds read as
+        // bright white/colourful rather than murky. Emerald is unaffected (body colour
+        // absorbs most transmission anyway).
+        float transScale = (ior > 2.0) ? 2.4 : 1.0;
+        transColor *= iblScale * transScale;
     }
 
     // ── 3. Combine reflected + transmitted via entry Fresnel ─────────────────
