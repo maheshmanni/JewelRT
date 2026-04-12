@@ -11,6 +11,7 @@ final class RendererState: ObservableObject, @unchecked Sendable {
     @Published var selectedMaterial: MaterialType = .gold
     @Published var floorReflection:  Bool         = false
     @Published var floorEnabled:     Bool         = true
+    @Published var glitterStrength:  Float        = 0.005
 }
 
 private enum PickerMode { case load, append }
@@ -105,6 +106,7 @@ struct ContentView: View {
                             selectedModelIndex: state.selectedModelIndex,
                             floorReflection:    state.floorReflection,
                             floorEnabled:       state.floorEnabled,
+                            glitterStrength:    state.glitterStrength,
                             onLoad: {
                                 pickerMode = .load
                                 showFilePicker = true
@@ -133,6 +135,11 @@ struct ContentView: View {
                                 state.floorEnabled.toggle()
                                 state.renderer?.floorEnabled = state.floorEnabled
                                 state.renderer?.frameIndex = 0
+                            },
+                            onGlitterChange: { v in
+                                state.glitterStrength = v
+                                state.renderer?.glitterStrength = v
+                                print("glitterStrength: \(v)")
                             }
                         )
                         .transition(.move(edge: .trailing).combined(with: .opacity))

@@ -7,12 +7,14 @@ struct ControlPanel: View {
     let selectedModelIndex: Int
     let floorReflection: Bool
     let floorEnabled: Bool
+    let glitterStrength: Float
     let onLoad: () -> Void
     let onAppend: () -> Void
     let onSetMaterial: (MaterialType) -> Void
     let onSelectModel: (Int) -> Void
     let onToggleFloorReflection: () -> Void
     let onToggleFloor: () -> Void
+    let onGlitterChange: (Float) -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
@@ -125,6 +127,31 @@ struct ControlPanel: View {
                     action: onToggleFloorReflection,
                     active: floorReflection
                 )
+
+                // ── Glitter strength slider ───────────────────────────────────
+                pillContainer {
+                    VStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(glitterStrength > 0 ? Color.white : Color.white.opacity(0.35))
+                        Slider(
+                            value: Binding(
+                                get: { glitterStrength },
+                                set: { onGlitterChange($0) }
+                            ),
+                            in: 0...0.01
+                        )
+                        .tint(.white.opacity(0.85))
+                        .frame(width: 130)
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 36, height: 130)
+                        Text("Glitter")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 10)
+                }
 
                 // ── Add model button ──────────────────────────────────────────
                 iconButton(

@@ -71,14 +71,16 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
     var accumulationTexture:  MTLTexture!
     var bloomThresholdTexture: MTLTexture!
     var bloomBlurTexture:      MTLTexture!
-
+    var glitterTexture:        MTLTexture!
 
     // MARK: Bloom pipeline
     var bloomThresholdPipeline: MTLRenderPipelineState!
+    var glitterPipeline:        MTLRenderPipelineState!
 
     var frameIndex:        UInt32 = 0
     var viewportSize       = CGSize.zero
     var exposure:          Float  = 0.6
+    var glitterStrength:   Float  = 0.005
     var floorReflection:   Bool   = false
     var floorEnabled:      Bool   = true
 
@@ -131,7 +133,14 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
         btd.colorAttachments[0].pixelFormat = .rgba16Float
         bloomThresholdPipeline = try! device.makeRenderPipelineState(descriptor: btd)
 
-        // Display / merge pipeline — adds bloom, applies exposure + ACES + gamma
+        // Glitter star-filter pipeline — 4-point diffraction star on metal highlights
+        let gld = MTLRenderPipelineDescriptor()
+        gld.vertexFunction   = library.makeFunction(name: "displayVertex")
+        gld.fragmentFunction = library.makeFunction(name: "glitterFragment")
+        gld.colorAttachments[0].pixelFormat = .rgba16Float
+        glitterPipeline = try! device.makeRenderPipelineState(descriptor: gld)
+
+        // Display / merge pipeline — adds bloom + glitter, applies exposure + ACES + gamma
         let rpd = MTLRenderPipelineDescriptor()
         rpd.vertexFunction   = library.makeFunction(name: "displayVertex")
         rpd.fragmentFunction = library.makeFunction(name: "displayFragment")
@@ -569,7 +578,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
         bd.usage = [.shaderRead, .shaderWrite, .renderTarget]
         bloomThresholdTexture = device.makeTexture(descriptor: bd)
         bloomBlurTexture      = device.makeTexture(descriptor: bd)
-
+        glitterTexture        = device.makeTexture(descriptor: bd)
     }
 
     // MARK: - Camera & material controls
@@ -747,7 +756,24 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
                         destinationTexture: bloomBlur)
         }
 
-        // ── Display pass — merge scene + bloom, tone map ──────────────────────
+        // ── Glitter star-filter pass ─────────────────────────────────────────
+        // Builds a 4-point diffraction star around bright metal highlights.
+        if let glitterTex = glitterTexture {
+            let grpd = MTLRenderPassDescriptor()
+            grpd.colorAttachments[0].texture    = glitterTex
+            grpd.colorAttachments[0].loadAction  = .dontCare
+            grpd.colorAttachments[0].storeAction = .store
+
+            let gEnc = cb.makeRenderCommandEncoder(descriptor: grpd)!
+            gEnc.setRenderPipelineState(glitterPipeline)
+            gEnc.setFragmentTexture(outTex, index: 0)
+            var texSize = SIMD2<Float>(Float(viewportSize.width), Float(viewportSize.height))
+            gEnc.setFragmentBytes(&texSize, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            gEnc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+            gEnc.endEncoding()
+        }
+
+        // ── Display pass — merge scene + bloom + glitter, tone map ───────────
         guard let rpd = view.currentRenderPassDescriptor else {
             cb.present(drawable); cb.commit(); return
         }
@@ -757,8 +783,11 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
         rend.setRenderPipelineState(displayPipeline)
         var exp = exposure
         rend.setFragmentBytes(&exp, length: MemoryLayout<Float>.stride, index: 0)
+        var gs = glitterStrength
+        rend.setFragmentBytes(&gs,  length: MemoryLayout<Float>.stride, index: 1)
         rend.setFragmentTexture(outTex,           index: 0)
         rend.setFragmentTexture(bloomBlurTexture, index: 1)
+        rend.setFragmentTexture(glitterTexture,   index: 2)
         rend.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         rend.endEncoding()
 

@@ -690,7 +690,8 @@ kernel void rayTracingKernel(
                                     accel, seed, envTex);
             gemFlag = 1.0;
         } else {
-            color = shadeJewel(hitPt, N, -rayDir, u, mi, accel, seed, envTex);
+            color   = shadeJewel(hitPt, N, -rayDir, u, mi, accel, seed, envTex);
+            gemFlag = 0.3;   // metal — distinct from sky (0.0) for glitter post-process
         }
 
     } else {
@@ -741,7 +742,8 @@ kernel void rayTracingKernel(
                                             accel, seed, envTex);
                     gemFlag = 1.0;
                 } else {
-                    color = shadeJewel(pPt, shadingN, shadingV, u, pmi, accel, seed, envTex);
+                    color   = shadeJewel(pPt, shadingN, shadingV, u, pmi, accel, seed, envTex);
+                    gemFlag = 0.3;   // metal seen through disabled floor
                 }
             } else {
                 color = skyBlue(rayDir);
