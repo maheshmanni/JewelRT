@@ -80,7 +80,7 @@ final class Renderer: NSObject, MTKViewDelegate, @unchecked Sendable {
     var frameIndex:        UInt32 = 0
     var viewportSize       = CGSize.zero
     var exposure:          Float  = 0.6
-    var glitterStrength:   Float  = 0.005
+    var glitterStrength:   Float  = 0.0009030032
     var floorReflection:   Bool   = false
     var floorEnabled:      Bool   = true
 

@@ -35,7 +35,7 @@ enum MaterialType: Int, Identifiable {
         switch self {
         case .gold:       return SIMD3(1.000, 0.766, 0.336)
         case .silver:     return SIMD3(0.972, 0.960, 0.915)
-        case .roseGold:   return SIMD3(0.944, 0.741, 0.665)
+        case .roseGold:   return SIMD3(0.910, 0.510, 0.390)
         case .whiteStone: return SIMD3(0.980, 0.980, 0.996)  // near-colourless → minimal absorption → dispersion dominates
         case .greenStone: return SIMD3(0.012, 0.940, 0.035)  // emerald: near-opaque to red/blue, highly transparent to green (84% green ratio)
         }
